@@ -46,7 +46,15 @@ ROOT_OCCUPATION = "Q188094"  # 経済学者
 INCLUDE_LABEL_RE = re.compile(r"経済学|エコノミスト|economist", re.IGNORECASE)
 # ラベルが ja/en に無いなどで正規表現に掛からないが含めたい職業
 EXTRA_INCLUDE = {
-    "Q1227195",  # Volkswirt / Master's Degree in Economics（独語圏の「経済学者」資格）
+    "Q1227195",   # Volkswirt / Master's Degree in Economics（独語圏の「経済学者」資格）
+    "Q17488363",  # 経済史家
+    "Q84318954",  # game theorist（ゲーム理論家）
+    "Q106645013", # organizational theorist（組織理論家）
+    "Q106678357", # corporate finance theorist（企業金融理論家）
+    "Q3296111",   # Marxist historian（マルクス主義歴史家）
+    "Q11301073",  # ケインジアン
+    "Q96945532",  # 経済社会学者
+    "Q112084867", # econophysicist（経済物理学者）
 }
 # 正規表現に一致しても外したい職業
 EXTRA_EXCLUDE: set[str] = set()
