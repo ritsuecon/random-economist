@@ -16,6 +16,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -37,6 +38,18 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX schema: <http://schema.org/>
 """
 ROOT_OCCUPATION = "Q188094"  # 経済学者
+
+# --- 下位職業の絞り込み ---------------------------------------------------
+# P279* で辿れる下位職業には「経営理論家」「会計学者」「品質管理の専門家」など
+# 経済学者とは言いにくいものも混ざる。ja/en ラベルが次の正規表現に一致する職業だけを
+# 「経済学者」とみなす（例: 労働経済学者, 主席エコノミスト, chief economist, 経済学教授）。
+INCLUDE_LABEL_RE = re.compile(r"経済学|エコノミスト|economist", re.IGNORECASE)
+# ラベルが ja/en に無いなどで正規表現に掛からないが含めたい職業
+EXTRA_INCLUDE = {
+    "Q1227195",  # Volkswirt / Master's Degree in Economics（独語圏の「経済学者」資格）
+}
+# 正規表現に一致しても外したい職業
+EXTRA_EXCLUDE: set[str] = set()
 JAWIKI = "https://ja.wikipedia.org/"
 DEFAULT_UA = "RandomEconomistRedirect/1.0 (+https://github.com/OWNER/REPO)"
 USER_AGENT = os.environ.get("WDQS_USER_AGENT", DEFAULT_UA)
@@ -192,6 +205,22 @@ def fetch_people(occupations: list[dict], per_occupation: bool = False) -> dict[
     return people
 
 
+def is_economist_occupation(occ: dict) -> bool:
+    if occ["id"] in EXTRA_EXCLUDE:
+        return False
+    if occ["id"] == ROOT_OCCUPATION or occ["id"] in EXTRA_INCLUDE:
+        return True
+    return bool(INCLUDE_LABEL_RE.search(occ["label"]))
+
+
+def filter_occupations(occupations: list[dict]) -> list[dict]:
+    kept = [o for o in occupations if is_economist_occupation(o)]
+    dropped = [o for o in occupations if not is_economist_occupation(o)]
+    if dropped:
+        log("絞り込みで除外した下位職業: " + ", ".join(f"{o['label']}({o['id']})" for o in dropped))
+    return kept
+
+
 def load_previous_count(path: str) -> int | None:
     try:
         with open(path, encoding="utf-8") as f:
@@ -205,6 +234,8 @@ def main() -> int:
     ap.add_argument("--output", default="data/economists.json")
     ap.add_argument("--min-count", type=int, default=MIN_COUNT)
     ap.add_argument("--per-occupation", action="store_true", help="最初から職業ごとの分割取得を使う")
+    ap.add_argument("--all-suboccupations", action="store_true",
+                    help="絞り込みをせず、P279* で辿れる下位職業をすべて含める")
     ap.add_argument("--endpoint", choices=["auto", *ENDPOINTS], default="auto",
                     help="使う SPARQL エンドポイント（auto: wdqs → qlever の順に試す）")
     args = ap.parse_args()
@@ -214,7 +245,10 @@ def main() -> int:
 
     log("下位職業を取得中…")
     occupations = fetch_occupations()
-    log(f"職業 {len(occupations)} 件")
+    log(f"職業 {len(occupations)} 件（P279* で辿れるすべて）")
+    if not args.all_suboccupations:
+        occupations = filter_occupations(occupations)
+        log(f"絞り込み後 {len(occupations)} 件")
 
     log("人物一覧を取得中…")
     people = fetch_people(occupations, per_occupation=args.per_occupation)
